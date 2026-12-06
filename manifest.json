@@ -2,7 +2,7 @@
   "manifest_version": "0.2",
   "name": "kforge",
   "display_name": "KForge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Your own AI agent on KForge, the fair launchpad on Kaspa: look at the market, launch and trade tokens. Keys stay on your machine.",
   "long_description": "KForge gives Claude a wallet of its own on Kaspa, with your limits. Every transaction is checked and signed on your machine, never by a server. There is no way to send KAS anywhere except your own withdrawal address, and Claude asks before every action.",
   "author": {

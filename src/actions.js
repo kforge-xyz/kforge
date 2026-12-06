@@ -114,7 +114,8 @@ export async function quote({ id, side, kasBudget, tokens }) {
     if (t.phase === "curve") {
       let q = 0n; const left = BigInt(t.curveSupply) - sold;
       while (q < left && curveCost(base, slope, sold, q + 1n) * 101n / 100n + DEPOSIT <= budget) q++;
-      return { side, venue: "curve", steps: Number(q), tokens: Number(q * LOT), costKas: kas(curveCost(base, slope, sold, q) * 101n / 100n + DEPOSIT),
+      const oneStep = q < left ? curveCost(base, slope, sold, 1n) * 101n / 100n + DEPOSIT : null; // the least a buy can spend right now
+      return { side, venue: "curve", steps: Number(q), tokens: Number(q * LOT), costKas: kas(curveCost(base, slope, sold, q) * 101n / 100n + DEPOSIT), minBuyKas: oneStep === null ? null : kas(oneStep),
         _job: q > 0n ? { prepare: "/v6/buy/direct/prepare", body: { token: t.rungCovId, qty: Number(q) }, submit: "/v6/buy/direct/submit", maxCost: budget + ALLOWANCE, what: `curve buy of ${q} step(s)` } : null, _t: t };
     }
     const net = ((budget - DEPOSIT) * 100n) / 101n;
@@ -170,7 +171,13 @@ export async function buy({ id, kasBudget }) {
   const ctx = context();
   const budget = toSompi(kasBudget);
   assertSpend(budget);
-  const q = await quote({ id, side: "buy", kasBudget });
+  let q = await quote({ id, side: "buy", kasBudget });
+  if (!q._job && q.minBuyKas) {
+    // one curve step now costs more than the budget: buy exactly one step if the per-trade limit allows it
+    const need = Math.ceil(Number(q.minBuyKas) * 100) / 100;
+    if (need <= limits().maxPerTradeKas) { assertSpend(toSompi(need)); q = await quote({ id, side: "buy", kasBudget: need }); }
+    if (!q._job) throw new Error(`one step of this token costs ${q.minBuyKas} KAS now, above your per-trade limit of ${limits().maxPerTradeKas} KAS`);
+  }
   if (!q._job) throw new Error("the budget buys no step at the current price");
   q._job.body.buyer = ctx.address;
   audit("buy-start", { token: q._t.rungCovId, what: q._job.what });

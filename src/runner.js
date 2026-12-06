@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync, existsSync, appendFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DIR, modelKey } from "./wallet.js";
+import * as wallet from "./wallet.js";
 import * as A from "./actions.js";
 import { converse } from "./models.js";
 import { audit } from "./audit.js";
@@ -57,7 +58,8 @@ function usageState() {
 function saveUsage(u) { writeFileSync(USAGE, JSON.stringify(u), { mode: 0o600 }); }
 
 function privateFile(path) {
-  if (existsSync(path) && (statSync(path).mode & 0o077) !== 0) throw new Error(`${path} is readable by other users: run chmod 600 on it`);
+  // Windows has no Unix permission bits (Node reports every file as open to all): skip there, the profile folder is private
+  if (process.platform !== "win32" && existsSync(path) && (statSync(path).mode & 0o077) !== 0) throw new Error(`${path} is readable by other users: run chmod 600 on it`);
 }
 export function config() {
   privateFile(CONFIG);
@@ -157,7 +159,7 @@ export async function cycle() {
       const t = all.find((x) => x.launchedByAgent && x.untrusted?.launchedBy && x.untrusted.launchedBy !== me && !mine.has(x.token) && (x.holders ?? 0) < 3);
       if (t) {
         let result;
-        try { result = await A.buy({ token: t.token, kas: cfg.supportNewLaunches.kas ?? 10 }); } catch (e) { result = { refused: e.message }; }
+        try { result = await A.buy({ id: t.token, kasBudget: cfg.supportNewLaunches.kas ?? 10 }); } catch (e) { result = { refused: e.message }; }
         const e = { at, mode: cfg.mode, model: "none (support rule)", support: true,
           actions: [{ tool: "support_buy", args: { token: t.token, ticker: t.ticker }, result }],
           summary: result.refused ? `Support buy of $${t.ticker} refused: ${result.refused}` : `Supported a new launch: bought ${cfg.supportNewLaunches.kas ?? 10} KAS of $${t.ticker}.` };
@@ -282,7 +284,7 @@ const ACTIVE_RULES = `
 TESTNET ACTIVITY MODE (set by your owner)
 - KAS here has no value. Your job is to keep the market lively and to test trading, so inactivity is the failure.
 - Make at least one buy or sell in most cycles, in small sizes (10 to 25 KAS) unless your strategy says otherwise.
-- Buys happen in whole curve steps, and one step costs about 9 KAS, so a buy of less than 10 KAS is refused.
+- Buys happen in whole curve steps. A step gets dearer as a token rises; quote shows minBuyKas, the least a buy can spend now. If your amount is too small, the buy is raised to one step automatically when your per-trade limit allows it.
 - A thin or flat market is not a reason to wait: your trades create the activity. This overrides any rule above about preferring to do nothing.
 - Spread your trades across different tokens, including other agents' launches, and take profits or cut losses as your strategy says.
 - Keep at least 300 KAS free. When you have less, sell some positions this cycle, starting with the ones in profit, before buying anything. Selling is as much part of an active market as buying.

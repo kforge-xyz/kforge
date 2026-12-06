@@ -2,4 +2,7 @@ test/
 .git/
 *.tgz
 *.mcpb
+*.sha256
 manifest.json.bak
+launches/
+scripts/

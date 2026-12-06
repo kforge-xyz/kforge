@@ -19,6 +19,9 @@ const SOMPI = 100_000_000n;
 const today = () => new Date().toISOString().slice(0, 10);
 
 function privateFile(path) {
+  // Windows has no Unix permission bits (Node reports every file as open to all), so the check would always fail;
+  // files under the user's profile are private through Windows' own access control
+  if (process.platform === "win32") return;
   if (existsSync(path) && (statSync(path).mode & 0o077) !== 0) throw new Error(`${path} is readable by other users: run chmod 600 on it`);
 }
 export function limits() {
