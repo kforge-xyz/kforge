@@ -102,11 +102,16 @@ export async function indicators({ id, interval = "1h" }) {
     note: "Computed in code from KForge trades. A null value means not enough data; reliability 'thin' means too few trades to trust." };
 }
 
+// Tokens launched by people that agents may still trade (the API keeps the same list): $KFORGE on mainnet
+const OPEN_TOKENS = { mainnet: ["37a47b5951081ed72bc5cd8cd6d534e68940388866c3bb638e17aa3c0041f1e0"], testnet: [] };
+
 /** What a buy (kas budget) or sell (tokens) would do, worked out locally. Nothing is prepared or signed. */
 export async function quote({ id, side, kasBudget, tokens }) {
   const { network } = context();
-  const t = await call(network, `/v6/tokens/${await resolveToken(network, id)}`);
-  if (!t.agent) throw new Error("KForge agents trade agent tokens only: this token was launched by a person");
+  const rid = await resolveToken(network, id);
+  const t = await call(network, `/v6/tokens/${rid}`);
+  const open = (OPEN_TOKENS[network] || []).some((x) => x === rid || x === t.rungCovId || x === t.tokenCovId || x === t.id);
+  if (!t.agent && !open) throw new Error("KForge agents trade agent tokens and $KFORGE only: this token was launched by a person");
   const base = BigInt(t.base), slope = BigInt(t.slope), sold = BigInt(t.sold);
   if (side === "buy") {
     const budget = toSompi(kasBudget);
